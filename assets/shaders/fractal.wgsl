@@ -1,10 +1,11 @@
 #import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
 
-const ITERATIONS: i32 = 256;
+const ITERATIONS: f32 = 256;
 
 struct FullscreenFractal {
     min: vec2<f32>,
     max: vec2<f32>,
+    idle_level: f32,
 }
 
 @group(0) @binding(0) var screen_texture: texture_2d<f32>;
@@ -30,6 +31,7 @@ fn mandel(c_re: f32, c_im: f32, count: i32) -> i32 {
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let render = fractal.min + (fractal.max - fractal.min) * vec2<f32>(in.uv.x, 1 - in.uv.y);
-    let col = f32(mandel(render.x, render.y, ITERATIONS)) / ITERATIONS;
+    let iterations = i32(ITERATIONS * pow(8, fractal.idle_level));
+    let col = f32(mandel(render.x, render.y, iterations)) / iterations;
     return vec4<f32>(col, col, col, 1);
 }

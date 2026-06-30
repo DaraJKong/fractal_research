@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use bevy::{
     camera::ViewportConversionError,
     core_pipeline::{
@@ -23,6 +25,10 @@ const ZOOM_INCREMENT: f32 = -0.1;
 
 const INITIAL_ORIGIN: Vec2 = Vec2::ZERO;
 const INITIAL_ZOOM: f32 = 0.0;
+
+const IDLE_FACTOR: f32 = 0.5;
+const IDLE_BASE: f32 = 2.0;
+const MAX_IDLE_LEVEL: f32 = 1.0;
 
 pub struct FractalOfEverythingPlugin;
 
@@ -62,6 +68,26 @@ impl Region {
     }
 }
 
+#[derive(Component, Deref, DerefMut)]
+struct IdleTime(Instant);
+
+impl Default for IdleTime {
+    fn default() -> Self {
+        Self(Instant::now())
+    }
+}
+
+impl IdleTime {
+    fn idle_level(&self) -> f32 {
+        let elapsed = self.elapsed().as_secs_f32();
+        (elapsed / IDLE_FACTOR)
+            .log(IDLE_BASE)
+            .max(0.)
+            .ceil()
+            .min(MAX_IDLE_LEVEL)
+    }
+}
+
 fn setup(mut commands: Commands, region: Res<Region>, window: Single<&Window>) {
     let half_size = region.zoomed_viewport_half_size(window.size());
     let bounds = Rect::from_center_half_size(region.origin, half_size);
@@ -70,6 +96,7 @@ fn setup(mut commands: Commands, region: Res<Region>, window: Single<&Window>) {
         FullscreenFractal {
             min: bounds.min,
             max: bounds.max,
+            idle_level: 0.,
         },
     ));
 }
@@ -77,9 +104,11 @@ fn setup(mut commands: Commands, region: Res<Region>, window: Single<&Window>) {
 fn update_fullscreen_fractal(
     region: Res<Region>,
     camera: Single<&Camera>,
-    fractal_query: Single<(&mut FullscreenFractal, &Transform)>,
+    fractal_query: Single<(&mut FullscreenFractal, &Transform, &IdleTime)>,
 ) -> Result {
-    let (mut fractal, transform) = fractal_query.into_inner();
+    let (mut fractal, transform, idle_time) = fractal_query.into_inner();
+    fractal.idle_level = idle_time.idle_level();
+
     let viewport_rect = camera
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
@@ -88,20 +117,24 @@ fn update_fullscreen_fractal(
     let offset = transform.translation.xy();
     fractal.min = bounds.min + offset;
     fractal.max = bounds.max + offset;
+
     Ok(())
 }
 
 fn pan_on_drag(
     on_drag: On<Pointer<Drag>>,
     camera: Single<&Camera>,
-    fractal_query: Single<(&FullscreenFractal, &mut Transform)>,
+    fractal_query: Single<(&FullscreenFractal, &mut Transform, &mut IdleTime)>,
 ) -> Result {
-    let (fractal, mut transform) = fractal_query.into_inner();
+    let (fractal, mut transform, mut idle_time) = fractal_query.into_inner();
+    **idle_time = Instant::now();
+
     let viewport_rect = camera
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
     let distance = on_drag.distance / viewport_rect.size() * fractal.size();
     transform.translation = (distance * FLIP_X).extend(0.);
+
     Ok(())
 }
 
@@ -109,15 +142,18 @@ fn apply_pan_on_drag_end(
     on_drag_end: On<Pointer<DragEnd>>,
     mut region: ResMut<Region>,
     camera: Single<&Camera>,
-    fractal_query: Single<(&FullscreenFractal, &mut Transform)>,
+    fractal_query: Single<(&FullscreenFractal, &mut Transform, &mut IdleTime)>,
 ) -> Result {
-    let (fractal, mut transform) = fractal_query.into_inner();
+    let (fractal, mut transform, mut idle_time) = fractal_query.into_inner();
+    **idle_time = Instant::now();
+
     let viewport_rect = camera
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
     let distance = on_drag_end.distance / viewport_rect.size() * fractal.size();
     region.origin += distance * FLIP_X;
     transform.translation = Vec3::ZERO;
+
     Ok(())
 }
 
@@ -125,23 +161,22 @@ fn zoom_on_scroll(
     on_scroll: On<Pointer<Scroll>>,
     mut region: ResMut<Region>,
     camera: Single<&Camera>,
-    fractal: Single<&FullscreenFractal>,
+    fractal_query: Single<(&FullscreenFractal, &mut IdleTime)>,
 ) -> Result {
+    let (fractal, mut idle_time) = fractal_query.into_inner();
+    **idle_time = Instant::now();
+
     // Update the zoom
     region.zoom += on_scroll.y * ZOOM_INCREMENT;
-
     // Relative target in the region bounds
     let ndc = camera.viewport_to_ndc(on_scroll.pointer_location.position)?;
-
     // Absolute target
     let target = fractal.midpoint() + ndc * fractal.half_size();
-
     // New region half size based on zoom
     let viewport_size = camera
         .logical_viewport_size()
         .ok_or(ViewportConversionError::NoViewportSize)?;
     let new_region_half_size = region.zoomed_viewport_half_size(viewport_size);
-
     // Update the origin
     region.origin = target - ndc * new_region_half_size;
 
@@ -149,10 +184,11 @@ fn zoom_on_scroll(
 }
 
 #[derive(Component, ExtractComponent, ShaderType, Clone, Copy, Default)]
-#[require(Transform)]
+#[require(Transform, IdleTime)]
 struct FullscreenFractal {
     min: Vec2,
     max: Vec2,
+    idle_level: f32,
 }
 
 impl FullscreenFractal {
