@@ -13,6 +13,9 @@ use bevy::{
     shader::ShaderRef,
 };
 
+pub const FLIP_X: Vec2 = vec2(-1.0, 1.0);
+pub const FLIP_Y: Vec2 = vec2(1.0, -1.0);
+
 const DEFAULT_HALF_HEIGHT: f32 = 1.0;
 
 const ZOOM_SCALE: f32 = 2.0;
@@ -30,6 +33,7 @@ impl Plugin for FractalOfEverythingPlugin {
             .add_systems(Startup, setup)
             .add_systems(Update, update_fullscreen_fractal)
             .add_observer(pan_on_drag)
+            .add_observer(apply_pan_on_drag_end)
             .add_observer(zoom_on_scroll);
     }
 }
@@ -73,29 +77,47 @@ fn setup(mut commands: Commands, region: Res<Region>, window: Single<&Window>) {
 fn update_fullscreen_fractal(
     region: Res<Region>,
     camera: Single<&Camera>,
-    mut fractal: Single<&mut FullscreenFractal>,
+    fractal_query: Single<(&mut FullscreenFractal, &Transform)>,
 ) -> Result {
+    let (mut fractal, transform) = fractal_query.into_inner();
     let viewport_rect = camera
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
     let half_size = region.zoomed_viewport_half_size(viewport_rect.size());
     let bounds = Rect::from_center_half_size(region.origin, half_size);
-    fractal.min = bounds.min;
-    fractal.max = bounds.max;
+    let offset = transform.translation.xy();
+    fractal.min = bounds.min + offset;
+    fractal.max = bounds.max + offset;
     Ok(())
 }
 
 fn pan_on_drag(
     on_drag: On<Pointer<Drag>>,
-    mut region: ResMut<Region>,
     camera: Single<&Camera>,
-    fractal: Single<&FullscreenFractal>,
+    fractal_query: Single<(&FullscreenFractal, &mut Transform)>,
 ) -> Result {
+    let (fractal, mut transform) = fractal_query.into_inner();
     let viewport_rect = camera
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
-    let delta_relative = on_drag.delta / viewport_rect.size();
-    region.origin += delta_relative * fractal.size() * vec2(-1., 1.);
+    let distance = on_drag.distance / viewport_rect.size() * fractal.size();
+    transform.translation = (distance * FLIP_X).extend(0.);
+    Ok(())
+}
+
+fn apply_pan_on_drag_end(
+    on_drag_end: On<Pointer<DragEnd>>,
+    mut region: ResMut<Region>,
+    camera: Single<&Camera>,
+    fractal_query: Single<(&FullscreenFractal, &mut Transform)>,
+) -> Result {
+    let (fractal, mut transform) = fractal_query.into_inner();
+    let viewport_rect = camera
+        .logical_viewport_rect()
+        .ok_or(ViewportConversionError::NoViewportSize)?;
+    let distance = on_drag_end.distance / viewport_rect.size() * fractal.size();
+    region.origin += distance * FLIP_X;
+    transform.translation = Vec3::ZERO;
     Ok(())
 }
 
@@ -127,6 +149,7 @@ fn zoom_on_scroll(
 }
 
 #[derive(Component, ExtractComponent, ShaderType, Clone, Copy, Default)]
+#[require(Transform)]
 struct FullscreenFractal {
     min: Vec2,
     max: Vec2,
