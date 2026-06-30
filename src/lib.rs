@@ -95,7 +95,7 @@ fn pan_on_drag(
         .logical_viewport_rect()
         .ok_or(ViewportConversionError::NoViewportSize)?;
     let delta_relative = on_drag.delta / viewport_rect.size();
-    region.origin += delta_relative * fractal.size() * Vec2::NEG_ONE;
+    region.origin += delta_relative * fractal.size() * vec2(-1., 1.);
     Ok(())
 }
 
@@ -109,8 +109,7 @@ fn zoom_on_scroll(
     region.zoom += on_scroll.y * ZOOM_INCREMENT;
 
     // Relative target in the region bounds
-    let mut ndc = camera.viewport_to_ndc(on_scroll.pointer_location.position)?;
-    ndc.y *= -1.;
+    let ndc = camera.viewport_to_ndc(on_scroll.pointer_location.position)?;
 
     // Absolute target
     let target = fractal.midpoint() + ndc * fractal.half_size();

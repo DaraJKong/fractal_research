@@ -29,7 +29,7 @@ fn mandel(c_re: f32, c_im: f32, count: i32) -> i32 {
 
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let render = fractal.min + (fractal.max - fractal.min) * in.uv;
+    let render = fractal.min + (fractal.max - fractal.min) * vec2<f32>(in.uv.x, 1 - in.uv.y);
     let col = f32(mandel(render.x, render.y, ITERATIONS)) / ITERATIONS;
     return vec4<f32>(col, col, col, 1);
 }
