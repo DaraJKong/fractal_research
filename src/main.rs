@@ -6,7 +6,7 @@ use bevy::{
 
 use fractal_of_everything::FractalOfEverythingPlugin;
 
-fn main() {
+fn main() -> AppExit {
     App::new()
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
@@ -20,5 +20,5 @@ fn main() {
         ))
         .insert_resource(UiTheme(create_dark_theme()))
         .add_plugins(FractalOfEverythingPlugin)
-        .run();
+        .run()
 }
