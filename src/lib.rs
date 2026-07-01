@@ -7,13 +7,16 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::ViewportConversionError,
     prelude::*,
-    render::render_resource::{TextureFormat, TextureUsages},
+    render::{
+        gpu_readback::{Readback, ReadbackComplete},
+        render_resource::{TextureFormat, TextureUsages},
+    },
     window::PrimaryWindow,
 };
 
 use crate::{
     fractal_compute::{FractalComputePlugin, FractalImage, FractalUniforms, SIZE},
-    fractal_visualizer::FractalVisualizerPlugin,
+    fractal_visualizer::{FractalVisualizer, FractalVisualizerMaterial, FractalVisualizerPlugin},
 };
 
 pub const FLIP_X: Vec2 = vec2(-1.0, 1.0);
@@ -101,16 +104,17 @@ fn setup(
         .entity(entity)
         .observe(pan_on_drag)
         .observe(apply_pan_on_drag_end)
-        .observe(zoom_on_scroll);
+        .observe(zoom_on_scroll)
+        .observe(view_slice_on_click);
 
     let half_size = region.zoomed_viewport_half_size(window.size());
     let bounds = Rect::from_center_half_size(region.origin, half_size);
 
     let mut image = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba32Float, None);
-    image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+    image.asset_usage = RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD;
     image.texture_descriptor.usage =
-        TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING;
-    let image = images.add(image.clone());
+        TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING;
+    let image = images.add(image);
 
     commands.insert_resource(FractalImage { texture: image });
     commands.insert_resource(FractalUniforms {
@@ -148,13 +152,15 @@ fn pan_on_drag(
     mut idle_time: ResMut<IdleTime>,
     camera: Single<&Camera>,
 ) -> Result {
-    **idle_time = Instant::now();
+    if on_drag.button == PointerButton::Primary {
+        **idle_time = Instant::now();
 
-    let viewport_rect = camera
-        .logical_viewport_rect()
-        .ok_or(ViewportConversionError::NoViewportSize)?;
-    let distance = on_drag.distance / viewport_rect.size() * fractal.region_size();
-    region.offset = distance * FLIP_X;
+        let viewport_rect = camera
+            .logical_viewport_rect()
+            .ok_or(ViewportConversionError::NoViewportSize)?;
+        let distance = on_drag.distance / viewport_rect.size() * fractal.region_size();
+        region.offset = distance * FLIP_X;
+    }
 
     Ok(())
 }
@@ -166,14 +172,16 @@ fn apply_pan_on_drag_end(
     mut idle_time: ResMut<IdleTime>,
     camera: Single<&Camera>,
 ) -> Result {
-    **idle_time = Instant::now();
+    if on_drag_end.button == PointerButton::Primary {
+        **idle_time = Instant::now();
 
-    let viewport_rect = camera
-        .logical_viewport_rect()
-        .ok_or(ViewportConversionError::NoViewportSize)?;
-    let distance = on_drag_end.distance / viewport_rect.size() * fractal.region_size();
-    region.origin += distance * FLIP_X;
-    region.offset = Vec2::ZERO;
+        let viewport_rect = camera
+            .logical_viewport_rect()
+            .ok_or(ViewportConversionError::NoViewportSize)?;
+        let distance = on_drag_end.distance / viewport_rect.size() * fractal.region_size();
+        region.origin += distance * FLIP_X;
+        region.offset = Vec2::ZERO;
+    }
 
     Ok(())
 }
@@ -200,6 +208,50 @@ fn zoom_on_scroll(
     let new_region_half_size = region.zoomed_viewport_half_size(viewport_size);
     // Update the origin
     region.origin = target - ndc * new_region_half_size;
+
+    Ok(())
+}
+
+fn view_slice_on_click(
+    on_click: On<Pointer<Click>>,
+    mut commands: Commands,
+    images: Res<Assets<Image>>,
+    fractal_image: Res<FractalImage>,
+    camera: Single<&Camera>,
+) -> Result {
+    if on_click.button == PointerButton::Secondary {
+        let image = images
+            .get(fractal_image.texture.id())
+            .ok_or("No texture found in FractalImage")?;
+        let viewport_rect = camera
+            .logical_viewport_rect()
+            .ok_or(ViewportConversionError::NoViewportSize)?;
+        let uv = on_click.pointer_location.position / viewport_rect.size();
+        let pos = (image.size_f32() * uv).as_uvec2();
+        let offset = pos.x + pos.y * image.width();
+        commands
+            .spawn(Readback::texture(fractal_image.texture.clone()))
+            .observe(
+                move |on_readback: On<ReadbackComplete>,
+                      mut commands: Commands,
+                      mut visualizer_materials: ResMut<Assets<FractalVisualizerMaterial>>,
+                      fractal_visualizer: Res<FractalVisualizer>| {
+                    commands.entity(on_readback.entity).try_despawn();
+
+                    let values: Vec<f32> = on_readback.to_shader_type();
+                    let val0 = values[offset as usize * 4 + 0];
+                    let val1 = values[offset as usize * 4 + 1];
+
+                    println!("Value: {}, {}", val0, val1);
+
+                    if let Some(mut material) =
+                        visualizer_materials.get_mut(fractal_visualizer.material.id())
+                    {
+                        material.view_slice = val0;
+                    }
+                },
+            );
+    }
 
     Ok(())
 }

@@ -13,35 +13,46 @@ pub struct FractalVisualizerPlugin;
 
 impl Plugin for FractalVisualizerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(Material2dPlugin::<FractalVisualizer>::default())
+        app.init_resource::<FractalVisualizer>()
+            .add_plugins(Material2dPlugin::<FractalVisualizerMaterial>::default())
             .add_systems(PostStartup, setup);
     }
+}
+
+#[derive(Resource, Default)]
+pub struct FractalVisualizer {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<FractalVisualizerMaterial>,
 }
 
 fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<FractalVisualizer>>,
+    mut materials: ResMut<Assets<FractalVisualizerMaterial>>,
+    mut fractal_visualizer: ResMut<FractalVisualizer>,
     fractal_image: Res<FractalImage>,
 ) {
-    let mesh = meshes.add(Rectangle::new(1920., 1080.));
-    let material = materials.add(FractalVisualizer {
+    fractal_visualizer.mesh = meshes.add(Rectangle::new(1920., 1080.));
+    fractal_visualizer.material = materials.add(FractalVisualizerMaterial {
         view_slice: 0.,
         texture: fractal_image.texture.clone(),
     });
-    commands.spawn((Mesh2d(mesh), MeshMaterial2d(material)));
+    commands.spawn((
+        Mesh2d(fractal_visualizer.mesh.clone()),
+        MeshMaterial2d(fractal_visualizer.material.clone()),
+    ));
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-struct FractalVisualizer {
+pub struct FractalVisualizerMaterial {
     #[uniform(0)]
-    view_slice: f32,
+    pub view_slice: f32,
     #[texture(1)]
     #[sampler(2)]
-    texture: Handle<Image>,
+    pub texture: Handle<Image>,
 }
 
-impl Material2d for FractalVisualizer {
+impl Material2d for FractalVisualizerMaterial {
     fn fragment_shader() -> ShaderRef {
         SHADER_ASSET_PATH.into()
     }
