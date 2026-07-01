@@ -1,3 +1,5 @@
+#import "shaders/complex.wgsl"::{Complex, c_square, c_add, c_sub, c_norm, c_angle}
+
 const SIZE: vec2<f32> = vec2<f32>(1920, 1080);
 const ITERATIONS: f32 = 1024;
 
@@ -10,25 +12,20 @@ struct FractalUniforms {
 @group(0) @binding(0) var texture: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(1) var<uniform> settings: FractalUniforms;
 
-fn mandel(c_re: f32, c_im: f32, count: i32) -> vec2<f32> {
-    var z_re = c_re;
-    var z_im = c_im;
+fn mandel(c: Complex, count: i32) -> vec2<f32> {
+    var z = c;
     var i: i32;
     var acc: f32 = 0;
     for (i = 0; i < count; i++) {
-        var new_re = z_re * z_re - z_im * z_im;
-        var new_im = 2.0f * z_re * z_im;
-        new_re += c_re;
-        new_im += c_im;
+        var new_z = c_square(z);
+        new_z = c_add(new_z, c);
 
-        let diff_re = new_re - z_re;
-        let diff_im = new_im - z_im;
-        acc += sqrt(pow(diff_re, 2) + pow(diff_im, 2));
+        let diff = c_sub(new_z, z);
+        acc += c_norm(diff);
 
-        z_re = new_re;
-        z_im = new_im;
+        z = new_z;
     }
-    let angle = atan(z_im / z_re);
+    let angle = c_angle(z);
     return vec2<f32>(acc / f32(count), angle);
 }
 
@@ -38,8 +35,8 @@ fn update(@builtin(global_invocation_id) invocation_id: vec3<u32>) {
     uv.y = 1 - uv.y;
 
     let render = settings.min + (settings.max - settings.min) * uv;
-    let iterations = ITERATIONS * pow(2, settings.idle_level);
-    let value = mandel(render.x, render.y, i32(iterations));
+    let iterations = ITERATIONS * pow(4, settings.idle_level);
+    let value = mandel(Complex(render.x, render.y), i32(iterations));
 
     textureStore(texture, invocation_id.xy, vec4<f32>(value, 0, 0));
 }
