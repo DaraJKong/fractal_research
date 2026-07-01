@@ -46,21 +46,16 @@ fn c_mul_re(a: Complex, b: f32) -> Complex {
     return Complex(a.re * b, a.im * b);
 }
 
-fn c_square(x: Complex) -> Complex {
-    return Complex(
-        pow(x.re, 2) - pow(x.im, 2),
-        2 * x.re * x.im
-    );
-}
-
-fn c_div(a: Complex, b: Complex) -> Complex {
+fn c_div(a: Complex, b: f32) -> Complex {
     let b_norm_squared = c_norm_squared(b);
-    let q_re = (a.re * b.re + a.im * b.im) / b_norm_squared;
-    let q_im = (a.re * b.re + a.im * b.im) / b_norm_squared;
     return Complex(
         (a.re * b.re + a.im * b.im) / b_norm_squared,
         (a.im * b.re - a.re * b.im) / b_norm_squared
     );
+}
+
+fn c_div_re(a: Complex, b: Complex) -> Complex {
+    return Complex(a.re / b, a.im / b);
 }
 
 fn c_rem(a: Complex, b: Complex) -> Complex {
@@ -68,8 +63,26 @@ fn c_rem(a: Complex, b: Complex) -> Complex {
     return c_sub(a, c_mul(q, b));
 }
 
+fn c_rem_re(a: Complex, b: f32) -> Complex {
+    let q = c_floor(c_div_re(a, b));
+    return c_sub(a, c_mul_re(q, b));
+}
+
 fn c_quotient_remainder(a: Complex, b: Complex) -> array<Complex, 2> {
     let q = c_floor(c_div(a, b));
     let r = c_sub(a, c_mul(q, b));
     return array<Complex, 2>(q, r);
+}
+
+fn c_quotient_remainder_re(a: Complex, b: f32) -> array<Complex, 2> {
+    let q = c_floor(c_div_re(a, b));
+    let r = c_sub(a, c_mul_re(q, b));
+    return array<Complex, 2>(q, r);
+}
+
+fn c_square(x: Complex) -> Complex {
+    return Complex(
+        pow(x.re, 2) - pow(x.im, 2),
+        2 * x.re * x.im
+    );
 }
