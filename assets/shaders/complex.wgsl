@@ -86,3 +86,17 @@ fn c_square(x: Complex) -> Complex {
         2 * x.re * x.im
     );
 }
+
+fn c_sin(x: Complex) -> Complex {
+    return Complex(
+        sin(x.re) * cosh(x.im),
+        cos(x.re) * sinh(x.im)
+    );
+}
+
+fn c_cos(x: Complex) -> Complex {
+    return Complex(
+        cos(x.re) * cosh(x.im),
+        sin(x.re) * sinh(x.im)
+    );
+}
