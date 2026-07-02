@@ -2,6 +2,7 @@ pub mod material;
 
 use bevy::{
     camera::ViewportConversionError,
+    input::common_conditions::input_just_pressed,
     prelude::*,
     render::gpu_readback::{Readback, ReadbackComplete},
     sprite_render::Material2dPlugin,
@@ -19,7 +20,11 @@ impl Plugin for FractalVisualizerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FractalVisualizer>()
             .add_plugins(Material2dPlugin::<FractalVisualizerMaterial>::default())
-            .add_systems(PostStartup, setup);
+            .add_systems(PostStartup, setup)
+            .add_systems(
+                Update,
+                toggle_local_view_tiling.run_if(input_just_pressed(KeyCode::KeyT)),
+            );
     }
 }
 
@@ -98,4 +103,13 @@ fn view_slice_on_click(
     }
 
     Ok(())
+}
+
+fn toggle_local_view_tiling(
+    mut visualizer_materials: ResMut<Assets<FractalVisualizerMaterial>>,
+    fractal_visualizer: Res<FractalVisualizer>,
+) {
+    if let Some(mut material) = visualizer_materials.get_mut(fractal_visualizer.material.id()) {
+        material.local_view.toggle_tiling();
+    }
 }

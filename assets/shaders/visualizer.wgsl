@@ -7,6 +7,7 @@
 struct ValueLocalView {
     origin: vec4<f32>,
     size: vec4<f32>,
+    tile: f32,
 }
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> local_view: ValueLocalView;
@@ -15,7 +16,7 @@ struct ValueLocalView {
 
 fn map_value(value: vec4<f32>) -> vec4<f32> {
     let mapped = (value - local_view.origin) / (local_view.size * 2) + 0.5;
-    let flip = floor(fract(mapped / 2) * 2);
+    let flip = floor(fract(mapped / 2) * 2) * local_view.tile;
     let f = 1 - 2 * flip;
     return f * fract(mapped) + flip;
 }
