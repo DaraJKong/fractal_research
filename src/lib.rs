@@ -228,7 +228,7 @@ fn view_slice_on_click(
             .ok_or(ViewportConversionError::NoViewportSize)?;
         let uv = on_click.pointer_location.position / viewport_rect.size();
         let pos = (image.size_f32() * uv).as_uvec2();
-        let offset = pos.x + pos.y * image.width();
+        let offset = (pos.x + pos.y * image.width()) as usize * 4;
         commands
             .spawn(Readback::texture(fractal_image.texture.clone()))
             .observe(
@@ -239,15 +239,19 @@ fn view_slice_on_click(
                     commands.entity(on_readback.entity).try_despawn();
 
                     let values: Vec<f32> = on_readback.to_shader_type();
-                    let val0 = values[offset as usize * 4 + 0];
-                    let val1 = values[offset as usize * 4 + 1];
+                    let value = vec4(
+                        values[offset],
+                        values[offset + 1],
+                        values[offset + 2],
+                        values[offset + 3],
+                    );
 
-                    println!("Value: {}, {}", val0, val1);
+                    println!("{}", value);
 
                     if let Some(mut material) =
                         visualizer_materials.get_mut(fractal_visualizer.material.id())
                     {
-                        material.view_slice = val0;
+                        material.local_view.origin = value;
                     }
                 },
             );

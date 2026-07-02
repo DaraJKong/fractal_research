@@ -1,6 +1,6 @@
 use bevy::{
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
     sprite_render::{Material2d, Material2dPlugin},
 };
@@ -34,7 +34,7 @@ fn setup(
 ) {
     fractal_visualizer.mesh = meshes.add(Rectangle::new(1920., 1080.));
     fractal_visualizer.material = materials.add(FractalVisualizerMaterial {
-        view_slice: 0.,
+        local_view: ValueLocalView::default(),
         texture: fractal_image.texture.clone(),
     });
     commands.spawn((
@@ -43,10 +43,25 @@ fn setup(
     ));
 }
 
+#[derive(ShaderType, Debug, Clone)]
+pub struct ValueLocalView {
+    pub origin: Vec4,
+    pub size: Vec4,
+}
+
+impl Default for ValueLocalView {
+    fn default() -> Self {
+        Self {
+            origin: Vec4::ZERO,
+            size: Vec4::ONE,
+        }
+    }
+}
+
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct FractalVisualizerMaterial {
     #[uniform(0)]
-    pub view_slice: f32,
+    pub local_view: ValueLocalView,
     #[texture(1)]
     #[sampler(2)]
     pub texture: Handle<Image>,
