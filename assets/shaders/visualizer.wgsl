@@ -14,7 +14,10 @@ struct ValueLocalView {
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var texture_sampler: sampler;
 
 fn map_value(value: vec4<f32>) -> vec4<f32> {
-    return (value - local_view.origin) / (local_view.size * 2) + 0.5;
+    let mapped = (value - local_view.origin) / (local_view.size * 2) + 0.5;
+    let flip = floor(fract(mapped / 2) * 2);
+    let f = 1 - 2 * flip;
+    return f * fract(mapped) + flip;
 }
 
 @fragment
