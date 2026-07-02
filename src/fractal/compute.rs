@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use bevy::{
+    asset::RenderAssetUsages,
     core_pipeline::schedule::camera_driver,
     material::descriptor::{
         BindGroupLayoutDescriptor, CachedComputePipelineId, ComputePipelineDescriptor,
@@ -13,19 +14,22 @@ use bevy::{
         render_resource::{
             BindGroup, BindGroupEntries, BindGroupLayoutEntries, CachedPipelineState,
             ComputePassDescriptor, PipelineCache, ShaderStages, ShaderType, StorageTextureAccess,
-            TextureFormat, UniformBuffer,
+            TextureFormat, TextureUsages, UniformBuffer,
             binding_types::{texture_storage_2d, uniform_buffer},
         },
         renderer::{RenderContext, RenderDevice, RenderQueue},
         texture::GpuImage,
     },
     shader::ShaderCacheError,
+    window::PrimaryWindow,
 };
+
+use crate::fractal::{IdleTime, Region};
 
 const SHADER_ASSET_PATH: &str = "shaders/fractal_compute.wgsl";
 
-pub const SIZE: UVec2 = UVec2::new(1920, 1080);
-pub const WORKGROUP_SIZE: u32 = 8;
+const SIZE: UVec2 = UVec2::new(1920, 1080);
+const WORKGROUP_SIZE: u32 = 8;
 
 pub struct FractalComputePlugin;
 
@@ -34,7 +38,8 @@ impl Plugin for FractalComputePlugin {
         app.add_plugins((
             ExtractResourcePlugin::<FractalImage>::default(),
             ExtractResourcePlugin::<FractalUniforms>::default(),
-        ));
+        ))
+        .add_systems(Startup, setup);
         let render_app = app.sub_app_mut(RenderApp);
         render_app
             .init_resource::<FractalComputeState>()
@@ -46,6 +51,30 @@ impl Plugin for FractalComputePlugin {
             .add_systems(Render, update.in_set(RenderSystems::Prepare))
             .add_systems(RenderGraph, fractal_compute.before(camera_driver));
     }
+}
+
+fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    region: Res<Region>,
+    idle_time: Res<IdleTime>,
+    window: Single<&Window, With<PrimaryWindow>>,
+) {
+    let half_size = region.zoomed_viewport_half_size(window.size());
+    let bounds = Rect::from_center_half_size(region.origin, half_size);
+
+    let mut image = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba32Float, None);
+    image.asset_usage = RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD;
+    image.texture_descriptor.usage =
+        TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING;
+    let image = images.add(image);
+
+    commands.insert_resource(FractalImage { texture: image });
+    commands.insert_resource(FractalUniforms {
+        min: bounds.min,
+        max: bounds.max,
+        idle_level: idle_time.idle_level(),
+    });
 }
 
 #[derive(Resource, Clone, ExtractResource)]
