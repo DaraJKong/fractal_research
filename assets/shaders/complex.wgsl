@@ -46,7 +46,7 @@ fn c_mul_re(a: Complex, b: f32) -> Complex {
     return Complex(a.re * b, a.im * b);
 }
 
-fn c_div(a: Complex, b: f32) -> Complex {
+fn c_div(a: Complex, b: Complex) -> Complex {
     let b_norm_squared = c_norm_squared(b);
     return Complex(
         (a.re * b.re + a.im * b.im) / b_norm_squared,
@@ -54,7 +54,7 @@ fn c_div(a: Complex, b: f32) -> Complex {
     );
 }
 
-fn c_div_re(a: Complex, b: Complex) -> Complex {
+fn c_div_re(a: Complex, b: f32) -> Complex {
     return Complex(a.re / b, a.im / b);
 }
 
