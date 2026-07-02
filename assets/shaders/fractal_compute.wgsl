@@ -1,5 +1,5 @@
 #import "shaders/complex.wgsl"::Complex
-#import "shaders/fractals/mandelbrot.wgsl"::generate
+#import "shaders/fractals/geometric_series.wgsl"::generate
 
 const SIZE: vec2<f32> = vec2<f32>(1920, 1080);
 const ITERATIONS: f32 = 1024;
