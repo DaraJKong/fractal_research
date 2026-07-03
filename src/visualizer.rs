@@ -80,23 +80,28 @@ fn view_slice_on_click(
                 move |on_readback: On<ReadbackComplete>,
                       mut commands: Commands,
                       mut visualizer_materials: ResMut<Assets<FractalVisualizerMaterial>>,
-                      fractal_visualizer: Res<FractalVisualizer>| {
-                    commands.entity(on_readback.entity).try_despawn();
+                      fractal_visualizer: Res<FractalVisualizer>,
+                      mut already_read: Local<bool>| {
+                    if !*already_read {
+                        *already_read = true;
 
-                    let values: Vec<f32> = on_readback.to_shader_type();
-                    let value = vec4(
-                        values[offset],
-                        values[offset + 1],
-                        values[offset + 2],
-                        values[offset + 3],
-                    );
+                        commands.entity(on_readback.entity).despawn();
 
-                    println!("{}", value);
+                        let values: Vec<f32> = on_readback.to_shader_type();
+                        let value = vec4(
+                            values[offset],
+                            values[offset + 1],
+                            values[offset + 2],
+                            values[offset + 3],
+                        );
 
-                    if let Some(mut material) =
-                        visualizer_materials.get_mut(fractal_visualizer.material.id())
-                    {
-                        material.local_view.origin = value;
+                        println!("{}", value);
+
+                        if let Some(mut material) =
+                            visualizer_materials.get_mut(fractal_visualizer.material.id())
+                        {
+                            material.local_view.origin = value;
+                        }
                     }
                 },
             );
