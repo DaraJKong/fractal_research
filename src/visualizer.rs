@@ -29,7 +29,7 @@ impl Plugin for FractalVisualizerPlugin {
 }
 
 #[derive(Resource, Default)]
-struct FractalVisualizer {
+pub struct FractalVisualizer {
     pub mesh: Handle<Mesh>,
     pub material: Handle<FractalVisualizerMaterial>,
 }

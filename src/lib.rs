@@ -1,4 +1,7 @@
+#![feature(iter_map_windows)]
+
 pub mod fractal;
+pub mod utils;
 pub mod visualizer;
 
 use bevy::{

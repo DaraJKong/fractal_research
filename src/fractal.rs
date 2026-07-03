@@ -1,13 +1,22 @@
 pub mod compute;
 
-use std::time::Instant;
+use std::{iter, time::Instant};
 
-use bevy::{camera::ViewportConversionError, prelude::*, window::PrimaryWindow};
+use bevy::{
+    camera::ViewportConversionError,
+    input::common_conditions::input_just_pressed,
+    platform::collections::HashSet,
+    prelude::*,
+    render::gpu_readback::{Readback, ReadbackComplete},
+    window::PrimaryWindow,
+};
+use divisors::get_divisors;
 
 use crate::{
     DEFAULT_HALF_HEIGHT, FLIP_X, IDLE_BASE, IDLE_FACTOR, INITIAL_ORIGIN, INITIAL_ZOOM,
     MAX_IDLE_LEVEL, ZOOM_INCREMENT, ZOOM_SCALE,
-    fractal::compute::{FractalComputePlugin, FractalUniforms},
+    fractal::compute::{FractalComputePlugin, FractalImage, FractalUniforms},
+    utils::LinearRegression,
 };
 
 pub struct FractalPlugin;
@@ -18,7 +27,13 @@ impl Plugin for FractalPlugin {
             .init_resource::<Region>()
             .init_resource::<IdleTime>()
             .add_systems(Startup, setup)
-            .add_systems(Update, update_fractal);
+            .add_systems(
+                Update,
+                (
+                    update_fractal,
+                    approximate_fractal_dimension.run_if(input_just_pressed(KeyCode::KeyF)),
+                ),
+            );
     }
 }
 
@@ -158,6 +173,81 @@ fn zoom_on_scroll(
     let new_region_half_size = region.zoomed_viewport_half_size(viewport_size);
     // Update the origin
     region.origin = target - ndc * new_region_half_size;
+
+    Ok(())
+}
+
+fn approximate_fractal_dimension(
+    mut commands: Commands,
+    images: Res<Assets<Image>>,
+    fractal_image: Res<FractalImage>,
+) -> Result {
+    let image = images
+        .get(fractal_image.texture.id())
+        .ok_or("No texture found in FractalImage")?;
+    let size = image.size();
+    commands
+        .spawn(Readback::texture(fractal_image.texture.clone()))
+        .observe(
+            move |on_readback: On<ReadbackComplete>,
+                  mut commands: Commands,
+                  mut already_read: Local<bool>| {
+                if !*already_read {
+                    *already_read = true;
+
+                    commands.entity(on_readback.entity).despawn();
+
+                    let values: Vec<f32> = on_readback.to_shader_type();
+
+                    let x_divisors = get_divisors(size.x);
+                    let y_divisors = get_divisors(size.y);
+                    let common_divisors: Vec<_> = iter::once(1)
+                        .chain(x_divisors.into_iter().filter(|d| y_divisors.contains(d)))
+                        .collect();
+
+                    let mut scales: Vec<HashSet<(u32, u32)>> =
+                        (0..common_divisors.len()).map(|_| HashSet::new()).collect();
+
+                    for y in 0..size.y {
+                        for x in 0..size.x {
+                            let mut in_set = true;
+                            let offset = (x + y * size.x) as usize * 4;
+                            for channel in &values[offset..(offset + 4)] {
+                                in_set &= channel.is_finite();
+                            }
+                            if in_set {
+                                for (index, divisor) in common_divisors.iter().enumerate() {
+                                    let pos = (x / divisor, y / divisor);
+                                    scales[index].insert(pos);
+                                }
+                            }
+                        }
+                    }
+
+                    let slopes_counts: Vec<_> = common_divisors
+                        .iter()
+                        .zip(scales.iter())
+                        .map(|(divisor, set)| {
+                            let mass = set.len() as f32;
+                            let scale_factor = (*divisor as f32).recip();
+                            (scale_factor.log2(), mass.log2())
+                        })
+                        .collect();
+
+                    let linear_regression = LinearRegression::solve(slopes_counts.as_slice());
+                    let fractal_dimensions: Vec<_> = slopes_counts
+                        .into_iter()
+                        .map_windows(|[a, b]| {
+                            let change = vec2(b.0, b.1) - vec2(a.0, a.1);
+                            change.y / change.x
+                        })
+                        .collect();
+
+                    println!("Fractal dimension ~ {}\n", linear_regression.slope);
+                    println!("Dimensions:\n{:?}\n", fractal_dimensions);
+                }
+            },
+        );
 
     Ok(())
 }
