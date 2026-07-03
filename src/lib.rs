@@ -27,9 +27,9 @@ pub const IDLE_FACTOR: f32 = 0.5;
 pub const IDLE_BASE: f32 = 2.0;
 pub const MAX_IDLE_LEVEL: f32 = 1.0;
 
-pub struct FractalOfEverythingPlugin;
+pub struct FractalResearchPlugin;
 
-impl Plugin for FractalOfEverythingPlugin {
+impl Plugin for FractalResearchPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             DefaultPlugins.set(WindowPlugin {

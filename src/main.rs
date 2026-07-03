@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
-use fractal_of_everything::FractalOfEverythingPlugin;
+use fractal_research::FractalResearchPlugin;
 
 fn main() -> AppExit {
-    App::new().add_plugins(FractalOfEverythingPlugin).run()
+    App::new().add_plugins(FractalResearchPlugin).run()
 }
