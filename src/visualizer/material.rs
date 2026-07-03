@@ -11,6 +11,7 @@ const SHADER_ASSET_PATH: &str = "shaders/visualizer.wgsl";
 pub struct ValueLocalView {
     pub origin: Vec4,
     pub size: Vec4,
+    pub scale: f32,
     pub tile: f32,
 }
 
@@ -19,6 +20,7 @@ impl Default for ValueLocalView {
         Self {
             origin: Vec4::ZERO,
             size: Vec4::ONE,
+            scale: 1.,
             tile: 0.,
         }
     }

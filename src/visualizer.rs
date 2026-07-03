@@ -3,6 +3,7 @@ pub mod material;
 use bevy::{
     camera::ViewportConversionError,
     input::common_conditions::input_just_pressed,
+    math::NormedVectorSpace,
     prelude::*,
     render::gpu_readback::{Readback, ReadbackComplete},
     sprite_render::Material2dPlugin,
@@ -54,24 +55,28 @@ fn setup(
         MeshMaterial2d(fractal_visualizer.material.clone()),
     ));
 
-    commands.entity(entity).observe(view_slice_on_click);
+    commands
+        .entity(entity)
+        .observe(local_view_translate_on_press)
+        .observe(local_view_scale_on_drag)
+        .observe(apply_local_view_scale_on_drag_end);
 }
 
-fn view_slice_on_click(
-    on_click: On<Pointer<Click>>,
+fn local_view_translate_on_press(
+    on_press: On<Pointer<Press>>,
     mut commands: Commands,
     images: Res<Assets<Image>>,
     fractal_image: Res<FractalImage>,
     camera: Single<&Camera>,
 ) -> Result {
-    if on_click.button == PointerButton::Secondary {
+    if on_press.button == PointerButton::Secondary {
         let image = images
             .get(fractal_image.texture.id())
             .ok_or("No texture found in FractalImage")?;
         let viewport_rect = camera
             .logical_viewport_rect()
             .ok_or(ViewportConversionError::NoViewportSize)?;
-        let uv = on_click.pointer_location.position / viewport_rect.size();
+        let uv = on_press.pointer_location.position / viewport_rect.size();
         let pos = (image.size_f32() * uv).as_uvec2();
         let offset = (pos.x + pos.y * image.width()) as usize * 4;
         commands
@@ -108,6 +113,38 @@ fn view_slice_on_click(
     }
 
     Ok(())
+}
+
+fn local_view_scale_on_drag(
+    on_drag: On<Pointer<Drag>>,
+    mut visualizer_materials: ResMut<Assets<FractalVisualizerMaterial>>,
+    fractal_visualizer: Res<FractalVisualizer>,
+) {
+    if on_drag.button == PointerButton::Secondary
+        && let Some(mut material) = visualizer_materials.get_mut(fractal_visualizer.material.id())
+    {
+        let norm = on_drag.distance.norm() / 100.;
+        let direction = on_drag.distance.x.signum();
+        material.local_view.scale = norm.powf(direction);
+    }
+}
+
+fn apply_local_view_scale_on_drag_end(
+    on_drag_end: On<Pointer<DragEnd>>,
+    inputs: Res<ButtonInput<KeyCode>>,
+    mut visualizer_materials: ResMut<Assets<FractalVisualizerMaterial>>,
+    fractal_visualizer: Res<FractalVisualizer>,
+) {
+    if on_drag_end.button == PointerButton::Secondary
+        && let Some(mut material) = visualizer_materials.get_mut(fractal_visualizer.material.id())
+    {
+        if inputs.pressed(KeyCode::ControlLeft) {
+            let norm = on_drag_end.distance.norm() / 100.;
+            let direction = on_drag_end.distance.x.signum();
+            material.local_view.size *= norm.powf(direction);
+        }
+        material.local_view.scale = 1.;
+    }
 }
 
 fn toggle_local_view_tiling(
